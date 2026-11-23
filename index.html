@@ -88,7 +88,7 @@ async function api(body){
   const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({...body,pin})});
   const j=await r.json(); if(j.error) throw new Error(j.error); return j;
 }
-setInterval(()=>{ if(!document.hidden&&sc&&sc.isScanning) api({action:'ping'}).catch(()=>{}) },240000);
+setInterval(()=>{ if(!document.hidden&&((sc&&sc.isScanning)||nat)) api({action:'ping'}).catch(()=>{}) },240000);
 let scanCount=0;
 $('snd').checked=localStorage.getItem('snd')==='1';
 $('snd').onchange=()=>{ localStorage.setItem('snd',$('snd').checked?'1':'0'); unlockAudio() };
@@ -107,12 +107,58 @@ $('enter').onclick=async()=>{
 
 $('code').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); find($('code').value) } });
 
-$('cam').onclick=async()=>{
-  unlockAudio(); api({action:'ping'}).catch(()=>{});
-  if(sc&&sc.isScanning){ await sc.stop(); $('cam').textContent='▶️ เปิดกล้อง'; return }
-  try{
+// ---- ตัวอ่านของเบราว์เซอร์ (BarcodeDetector): ภาพที่เก็บคือเฟรมเดียวกับที่อ่านเลขได้จริง ----
+let nat=null;
+async function nativeOK(){ try{ if(!('BarcodeDetector' in window)) return false; const f=await BarcodeDetector.getSupportedFormats(); return f.includes('qr_code') }catch(e){ return false } }
+function stopNative(){ if(nat){ nat.run=false; try{ nat.stream.getTracks().forEach(t=>t.stop()) }catch(e){} nat=null; $('reader').innerHTML='' } }
+async function startFallback(){
     sc=sc||new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE,Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
     await sc.start({facingMode:'environment'},{fps:25,disableFlip:true,qrbox:(w,h)=>({width:Math.floor(w*.92),height:Math.floor(h*.8)}),videoConstraints:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}},t=>{ const c=norm(t); if(c===lastCode&&Date.now()-lastAt<6000) return; const cv=grab(); if(cv){ flash(); if(sndOn()) beepScan() } find(t,cv) },()=>{});
+}
+async function startNative(){
+  const fm=await BarcodeDetector.getSupportedFormats();
+  const det=new BarcodeDetector({formats:['qr_code','code_128','code_39'].filter(x=>fm.includes(x))});
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  const v=document.createElement('video'); v.setAttribute('playsinline',''); v.muted=true; v.style.cssText='width:100%;display:block';
+  v.srcObject=stream; await v.play();
+  $('reader').innerHTML=''; $('reader').appendChild(v);
+  const me={stream,run:true}; nat=me;
+  const cv=document.createElement('canvas'), ctx=cv.getContext('2d'); let errs=0;
+  const loop=async()=>{
+    if(!me.run) return;
+    try{
+      if(v.videoWidth){
+        const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)), w=Math.round(v.videoWidth*s), hh=Math.round(v.videoHeight*s);
+        if(cv.width!==w||cv.height!==hh){ cv.width=w; cv.height=hh }
+        ctx.drawImage(v,0,0,w,hh);
+        const res=await det.detect(cv);
+        if(!me.run) return;
+        if(res.length){
+          const hit=res.find(r=>r.format==='qr_code')||res[0], code=norm(hit.rawValue);
+          if(code && !(code===lastCode&&Date.now()-lastAt<6000)){
+            // คัดลอกเฟรมที่เพิ่งอ่านเลขได้ทันที -> กรอบเขียว -> เก็บภาพนี้
+            const snap=document.createElement('canvas'); snap.width=w; snap.height=hh; snap.getContext('2d').drawImage(cv,0,0);
+            flash(); if(sndOn()) beepScan();
+            find(hit.rawValue,snap);
+          }
+        }
+        errs=0;
+      }
+    }catch(e){
+      if(++errs>=5){ stopNative(); try{ await startFallback(); $('cam').textContent='⏹ ปิดกล้อง' }catch(_){ msg($('findOut'),'er','เปิดกล้องไม่ได้') } return }
+    }
+    setTimeout(loop,15);
+  };
+  loop();
+}
+
+$('cam').onclick=async()=>{
+  unlockAudio(); api({action:'ping'}).catch(()=>{});
+  if(nat){ stopNative(); $('cam').textContent='▶️ เปิดกล้อง'; return }
+  if(sc&&sc.isScanning){ await sc.stop(); $('cam').textContent='▶️ เปิดกล้อง'; return }
+  try{
+    if(await nativeOK()){ try{ await startNative() }catch(e){ stopNative(); await startFallback() } }
+    else await startFallback();
     $('cam').textContent='⏹ ปิดกล้อง';
   }catch(e){ msg($('findOut'),'er','เปิดกล้องไม่ได้ อนุญาตการใช้กล้องในเบราว์เซอร์') }
 };
@@ -172,7 +218,7 @@ function pump(){
           const r=await api({action:'save',code:job.code,route:job.route,model:job.model,id:job.id,name:job.name,staff:job.staff,note:job.note,photos:job.photos});
           if(job.route!=='sheet' && !r.odoo) throw new Error('Apps Script ยังเป็นเวอร์ชันเก่า กรุณา Deploy ใหม่');
           addHist(job.name||job.code,job.photos.length);
-        } else { await api({action:'save',code:job.code,route:'sheet',staff,note:'',photos:[await job.photo]}); addHist(job.code,1) }
+        } else { await api({action:'save',code:job.code,route:'sheet',staff,note:'',ts:job.ts,photos:[await job.photo]}); addHist(job.code,1) }
       }
       catch(e){
         job.tries=(job.tries||0)+1; if(String(e.message).includes('เวอร์ชันเก่า')) job.tries=3;
@@ -204,6 +250,7 @@ function renderTodo(){
 }
 function openCard(r){
   cur=r; pics=[]; draw(); $('findOut').innerHTML=''; $('saveOut').innerHTML=''; $('note').value='';
+  if(nat){ stopNative(); $('cam').textContent='▶️ เปิดกล้อง' }
   if(sc&&sc.isScanning){ sc.stop().then(()=>{ $('cam').textContent='▶️ เปิดกล้อง' }).catch(()=>{}) }
   const odoo=r.route==='odoo';
   $('oBy').textContent=odoo?(r.sheetDone?'ส่งเข้า Odoo (ชีตบันทึกแล้ว)':'Odoo + ชีต'):'ชีตอย่างเดียว';
@@ -221,7 +268,7 @@ async function find(text,frame){
     if(text===lastCode && Date.now()-lastAt<6000) return;
     lastCode=text; lastAt=Date.now();
     if(navigator.vibrate) navigator.vibrate(60);
-    enqueue({code:text,photo:encode(frame)});
+    enqueue({code:text,photo:encode(frame),ts:Date.now()});
     const n=++scanCount;
     msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')');
     try{
