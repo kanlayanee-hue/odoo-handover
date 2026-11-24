@@ -21,6 +21,8 @@ button.g{background:#eef0f8;color:#1f2437}button:disabled{opacity:.5}
 :focus-visible{outline:3px solid #8da0ff;outline-offset:2px}
 #rwrap{position:relative;margin-top:10px}#reader{border-radius:10px;overflow:hidden}
 #flash{position:absolute;inset:0;border:8px solid #22c55e;border-radius:10px;box-shadow:inset 0 0 40px rgba(34,197,94,.55);pointer-events:none;opacity:0;transition:opacity .06s}#flash.on{opacity:1}
+#flash.amber{border-color:#f59e0b;box-shadow:inset 0 0 40px rgba(245,158,11,.55)}
+.wn{background:#fff4dc;color:#7a5200}
 .snd{display:flex;align-items:center;gap:8px;font-weight:400;margin:10px 0 0;color:#5b6177}.snd input{width:auto;padding:0}
 .tag{display:inline-block;font-size:13px;padding:1px 10px;border-radius:99px;background:#e3f6ec;color:#17704a;margin-right:6px}
 .warn{background:#fff4dc;color:#7a5200;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:14px}
@@ -74,6 +76,9 @@ button.g{background:#eef0f8;color:#1f2437}button:disabled{opacity:.5}
     <label>🕘 ประวัติการบันทึกล่าสุด</label>
     <div id="hist"></div>
   </div>
+
+  <p class="mu" id="who"></p>
+  <button class="g" id="logout">ออกจากระบบ</button>
 </div>
 </main>
 
@@ -90,14 +95,30 @@ async function api(body){
 }
 setInterval(()=>{ if(!document.hidden&&((sc&&sc.isScanning)||nat)) api({action:'ping'}).catch(()=>{}) },240000);
 let scanCount=0;
+// จำเลขที่สแกนไปแล้ว (30 นาที) เพื่อไม่ถ่ายซ้ำทันที ส่วนการตรวจกับชีตจริงทำที่ Apps Script
+let seen={}; try{ seen=JSON.parse(localStorage.getItem('seen')||'{}') }catch(e){}
+const SEEN_MS=30*60*1000;
+const isSeen=c=>!!seen[c] && Date.now()-seen[c]<SEEN_MS;
+function saveSeen(){ try{ localStorage.setItem('seen',JSON.stringify(seen)) }catch(e){} }
+function markSeen(c){ seen[c]=Date.now(); for(const k in seen){ if(Date.now()-seen[k]>SEEN_MS) delete seen[k] } saveSeen() }
+function unseen(c){ delete seen[c]; saveSeen() }
 $('snd').checked=localStorage.getItem('snd')==='1';
 $('snd').onchange=()=>{ localStorage.setItem('snd',$('snd').checked?'1':'0'); unlockAudio() };
 const sndOn=()=>$('snd').checked;
-function flash(){ const f=$('flash'); f.classList.add('on'); clearTimeout(flash.t); flash.t=setTimeout(()=>f.classList.remove('on'),420) }
+function flash(dup){ const f=$('flash'); f.classList.toggle('amber',!!dup); f.classList.add('on'); clearTimeout(flash.t); flash.t=setTimeout(()=>f.classList.remove('on'),dup?700:420) }
 function msg(el,cls,t){ el.innerHTML='<div class="msg '+cls+'"></div>'; el.firstChild.textContent=t }
 
-function start(){ $('setup').hidden=true; $('app').hidden=false; hist(); $('code').focus() }
+function start(){ $('setup').hidden=true; $('app').hidden=false; $('who').textContent='พนักงาน: '+staff; hist(); $('code').focus() }
 if(pin&&staff) start(); else $('setup').hidden=false;
+$('logout').onclick=()=>{
+  if((queue.length||sending||failed.length) && !confirm('ยังมีรายการที่ส่งไม่เสร็จ ถ้าออกตอนนี้อาจสูญหาย ต้องการออกจากระบบจริงไหม')) return;
+  stopNative(); if(sc&&sc.isScanning) sc.stop().catch(()=>{});
+  $('cam').textContent='▶️ เปิดกล้อง';
+  localStorage.removeItem('pin'); localStorage.removeItem('staff'); seen={}; localStorage.removeItem('seen');
+  pin=''; staff=''; cur=null; pics=[]; todo.length=0;
+  $('pin').value=''; $('staff').value=''; $('findOut').innerHTML=''; $('shoot').hidden=true; renderTodo();
+  $('app').hidden=true; $('setup').hidden=false; $('setErr').innerHTML='';
+};
 $('enter').onclick=async()=>{
   pin=$('pin').value.trim(); staff=$('staff').value.trim();
   if(!pin||!staff) return msg($('setErr'),'er','กรอกรหัสและชื่อพนักงาน');
@@ -113,7 +134,7 @@ async function nativeOK(){ try{ if(!('BarcodeDetector' in window)) return false;
 function stopNative(){ if(nat){ nat.run=false; try{ nat.stream.getTracks().forEach(t=>t.stop()) }catch(e){} nat=null; $('reader').innerHTML='' } }
 async function startFallback(){
     sc=sc||new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE,Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
-    await sc.start({facingMode:'environment'},{fps:25,disableFlip:true,qrbox:(w,h)=>({width:Math.floor(w*.92),height:Math.floor(h*.8)}),videoConstraints:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}},t=>{ const c=norm(t); if(c===lastCode&&Date.now()-lastAt<6000) return; const cv=grab(); if(cv){ flash(); if(sndOn()) beepScan() } find(t,cv) },()=>{});
+    await sc.start({facingMode:'environment'},{fps:25,disableFlip:true,qrbox:(w,h)=>({width:Math.floor(w*.92),height:Math.floor(h*.8)}),videoConstraints:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}},t=>{ const c=norm(t); if(c===lastCode&&Date.now()-lastAt<6000) return; const cv=grab(); find(t,cv) },()=>{});
 }
 async function startNative(){
   const fm=await BarcodeDetector.getSupportedFormats();
@@ -138,7 +159,6 @@ async function startNative(){
           if(code && !(code===lastCode&&Date.now()-lastAt<6000)){
             // คัดลอกเฟรมที่เพิ่งอ่านเลขได้ทันที -> กรอบเขียว -> เก็บภาพนี้
             const snap=document.createElement('canvas'); snap.width=w; snap.height=hh; snap.getContext('2d').drawImage(cv,0,0);
-            flash(); if(sndOn()) beepScan();
             find(hit.rawValue,snap);
           }
         }
@@ -173,7 +193,8 @@ function tone(f,ms,delay){ try{ if(!actx) return; const t0=actx.currentTime+(del
   o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0+ms/1000) }catch(e){} }
 const beepScan=()=>tone(2200,130);                          // อ่านเจอ
 const beepOK=()=>{ tone(1200,130); tone(1800,220,160) };      // บันทึกสำเร็จ
-const beepErr=()=>tone(400,550);                            // ผิดพลาด
+const beepErr=()=>tone(400,550);
+const beepDup=()=>{ tone(520,110); tone(520,110,170) };      // สแกนซ้ำ                            // ผิดพลาด
 
 function norm(t){
   t=(t||'').trim(); if(!t) return '';
@@ -206,7 +227,7 @@ async function quickSave(c,frame){
 }
 
 // คิวส่งเข้าชีตเบื้องหลัง: แจ้งว่ารับแล้วทันที แล้วส่งต่อโดยไม่บล็อกการสแกนใบถัดไป
-const queue=[], failed=[]; let sending=0, qDone=false;
+const queue=[], failed=[]; let sending=0, qDone=false; const dupList=[];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function enqueue(job){ queue.push(job); pump(); updateStatus() }
 function pump(){
@@ -218,11 +239,11 @@ function pump(){
           const r=await api({action:'save',code:job.code,route:job.route,model:job.model,id:job.id,name:job.name,staff:job.staff,note:job.note,photos:job.photos});
           if(job.route!=='sheet' && !r.odoo) throw new Error('Apps Script ยังเป็นเวอร์ชันเก่า กรุณา Deploy ใหม่');
           addHist(job.name||job.code,job.photos.length);
-        } else { await api({action:'save',code:job.code,route:'sheet',staff,note:'',ts:job.ts,photos:[await job.photo]}); addHist(job.code,1) }
+        } else { const r2=await api({action:'save',code:job.code,route:'sheet',staff,note:'',ts:job.ts,photos:[await job.photo]}); if(r2.duplicate) dupList.push(job.code); else addHist(job.code,1) }
       }
       catch(e){
         job.tries=(job.tries||0)+1; if(String(e.message).includes('เวอร์ชันเก่า')) job.tries=3;
-        if(job.tries<3){ await sleep(1500*job.tries); queue.push(job) } else { failed.push(job); beepErr() }
+        if(job.tries<3){ await sleep(1500*job.tries); queue.push(job) } else { failed.push(job); if(job.type!=='odoo') unseen(job.code); beepErr() }
       }
       sending--; updateStatus(); pump();
     })();
@@ -238,8 +259,10 @@ function updateStatus(){
     d.appendChild(b); el.appendChild(d); return;
   }
   if(pending){ el.innerHTML='<p class="mu">กำลังส่ง '+pending+' รายการ…</p>'; qDone=true }
-  else if(qDone){ qDone=false; msg(el,'ok','ส่งครบแล้ว ✓');
-    setTimeout(()=>{ if(!queue.length&&!sending&&!failed.length) el.innerHTML='' },3000) }
+  else if(qDone){ qDone=false;
+    const dn=dupList.splice(0).join(', ');
+    msg(el,dn?'wn':'ok','ส่งครบแล้ว ✓'+(dn?' · ซ้ำในชีต ไม่บันทึกซ้ำ: '+dn:''));
+    setTimeout(()=>{ if(!queue.length&&!sending&&!failed.length) el.innerHTML='' },dn?9000:3000) }
 }
 window.addEventListener('beforeunload',e=>{ if(queue.length||sending||failed.length){ e.preventDefault(); e.returnValue='' } });
 
@@ -267,15 +290,16 @@ async function find(text,frame){
     // สแกนด้วยกล้อง: เสียง + แถบเขียว + เก็บลงชีตทันที แล้วค่อยตรวจใน Odoo ว่าต้องถ่ายรูปส่ง Odoo หรือไม่
     if(text===lastCode && Date.now()-lastAt<6000) return;
     lastCode=text; lastAt=Date.now();
-    if(navigator.vibrate) navigator.vibrate(60);
-    enqueue({code:text,photo:encode(frame),ts:Date.now()});
-    const n=++scanCount;
-    msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')');
+    const dup=isSeen(text), n=++scanCount;
+    flash(dup); if(sndOn()) (dup?beepDup():beepScan());
+    if(navigator.vibrate) navigator.vibrate(dup?[40,60,40]:60);
+    if(dup){ msg($('findOut'),'wn','สแกนแล้ว '+text+' (ไม่บันทึกรูปซ้ำ)') }
+    else { markSeen(text); enqueue({code:text,photo:encode(frame),ts:Date.now()}); msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')') }
     try{
       const r=await api({action:'lookup',code:text}); r.sheetDone=true;
       if(r.route==='odoo'){ beepOK(); offer(r) }
-      else if(n===scanCount) msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')'+(r.found?' · ส่งด่วน → ชีต':' · ไม่พบใน Odoo → ชีต'));
-    }catch(e){ beepErr(); msg($('findOut'),'er','เก็บลงชีตแล้ว แต่ตรวจ Odoo ไม่สำเร็จ ถ้าเป็นงาน Grab/รับเอง/จัดส่งเอง/รับสินค้าเอง ให้สแกนใหม่: '+e.message) }
+      else if(n===scanCount && !dup) msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')'+(r.found?' · ส่งด่วน → ชีต':' · ไม่พบใน Odoo → ชีต'));
+    }catch(e){ if(dup) return; beepErr(); msg($('findOut'),'er','เก็บลงชีตแล้ว แต่ตรวจ Odoo ไม่สำเร็จ ถ้าเป็นงาน Grab/รับเอง/จัดส่งเอง/รับสินค้าเอง ให้สแกนใหม่: '+e.message) }
     return;
   }
   // พิมพ์เลข / เครื่องยิงบาร์โค้ด (ไม่มีภาพจากกล้อง): ตรวจก่อน แล้วเปิดการ์ดให้เลือกรูป
