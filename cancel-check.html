@@ -23,6 +23,7 @@ textarea{height:80px;font-size:13px}
 #res .t{font-size:26px;font-weight:700;margin-top:6px}
 #res .s{font-size:16px;margin-top:6px;word-break:break-all}
 #res.ok{background:var(--ok);color:#fff;border:2px solid var(--ok)}
+#res.warn{background:#f59e0b;color:#1b1f24;border:2px solid #f59e0b}
 #res.bad{background:var(--bad);color:#fff;border:2px solid var(--bad);animation:fl .5s infinite alternate}
 @keyframes fl{from{background:#dc2626}to{background:#7f1d1d}}
 #res button{margin-top:14px;background:#fff;color:#b91c1c;font-size:18px;font-weight:700;padding:12px 22px}
@@ -110,6 +111,7 @@ function show(kind,code){
   var r=$('res');r.className=kind;
   if(kind==='bad'){alerting=true;r.innerHTML='<div class="big">⛔</div><div class="t">ยกเลิกแล้ว! หยิบออก</div><div class="s">'+esc(code)+'</div><button id="done">หยิบออกแล้ว</button>';
     $('done').onclick=dismiss;startSiren();vib()}
+  else if(kind==='warn'){r.innerHTML='<div class="big">⚠️</div><div class="t">ยังไม่ได้นำเข้ารายการ Cancel</div><div class="s">'+esc(code)+'</div>'}
   else{r.innerHTML='<div class="big">✅</div><div class="t">ผ่าน ส่งขนส่งได้</div><div class="s">'+esc(code)+'</div>'}}
 function esc(s){return s.replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
 function dismiss(){alerting=false;stopSiren();var r=$('res');r.className='';r.innerHTML='<div class="big">🔍</div><div class="t">รอสแกนพัสดุ</div>';$('scan').focus()}
@@ -121,7 +123,7 @@ function handle(raw){var k=norm(raw);
   scanned++;var isBad=set.has(k);
   if(!isBad){ /* ลองตัดอักขระพิเศษที่สแกนเนอร์อาจต่อท้าย */ var k2=k.replace(/[^A-Z0-9\-_]/g,'');if(k2&&set.has(k2)){isBad=true;k=k2}}
   if(isBad)bad++;
-  show(isBad?'bad':'ok',raw.trim());if(!isBad)tone(1200,.08);logit(raw.trim(),isBad);refresh()}
+  show(isBad?'bad':(set.size?'ok':'warn'),raw.trim());if(!isBad&&set.size)tone(1200,.08);else if(!isBad)tone(300,.4);logit(raw.trim(),isBad);refresh()}
 $('scan').addEventListener('keydown',function(e){if(e.key!=='Enter')return;initAudio();var raw=this.value;this.value='';handle(raw)});
 
 var busy=false;function mkDet(){try{return new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','itf','qr_code','codabar','upc_a']})}catch(e){return new BarcodeDetector()}}
