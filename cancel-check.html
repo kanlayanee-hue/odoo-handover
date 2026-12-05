@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>เช็กออเดอร์ Cancel ก่อนส่งขนส่ง</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1b1f24;--mut:#6b7280;--bd:#d9dde3;--ok:#16a34a;--bad:#dc2626;--acc:#714b67;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171b;--card:#1e2329;--tx:#eceff3;--mut:#9aa3ae;--bd:#2f363e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans Thai",system-ui,sans-serif;padding:12px;max-width:760px;margin-inline:auto}
+h1{font-size:18px;margin:4px 0 10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+button{font:inherit;border:0;border-radius:8px;padding:9px 14px;background:var(--acc);color:#fff;cursor:pointer}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+input[type=text],textarea{width:100%;font:inherit;padding:12px;border:2px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+#scan{font-size:22px}
+textarea{height:80px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mut{color:var(--mut);font-size:13px}
+#res{border-radius:14px;padding:26px 14px;text-align:center;margin-bottom:12px;background:var(--card);border:2px dashed var(--bd)}
+#res .big{font-size:56px;line-height:1.1}
+#res .t{font-size:26px;font-weight:700;margin-top:6px}
+#res .s{font-size:16px;margin-top:6px;word-break:break-all}
+#res.ok{background:var(--ok);color:#fff;border:2px solid var(--ok)}
+#res.bad{background:var(--bad);color:#fff;border:2px solid var(--bad);animation:fl .5s infinite alternate}
+@keyframes fl{from{background:#dc2626}to{background:#7f1d1d}}
+#res button{margin-top:14px;background:#fff;color:#b91c1c;font-size:18px;font-weight:700;padding:12px 22px}
+.stats{display:flex;gap:8px}.stats div{flex:1;text-align:center;padding:8px;border-radius:8px;border:1px solid var(--bd)}
+.stats b{display:block;font-size:22px}
+#log{max-height:220px;overflow:auto;font-size:14px}
+#log div{padding:5px 0;border-bottom:1px solid var(--bd);word-break:break-all}
+.r{color:var(--bad);font-weight:700}.o{color:var(--ok)}
+details summary{cursor:pointer;font-weight:600}
+#cam{display:none;width:100%;border-radius:10px;margin-top:8px;max-height:40vh;object-fit:cover;background:#000}#reader{width:100%;margin-top:8px}#camBtn{width:100%;font-size:18px;padding:14px}
+</style>
+</head>
+<body>
+<h1>📦 เช็กออเดอร์ Cancel ก่อนส่งขนส่ง</h1>
+
+<div class="card" id="startCard">
+  <button id="start">▶ เริ่มใช้งาน (เปิดเสียง)</button>
+  <span class="mut">กดครั้งเดียวเพื่อให้เบราว์เซอร์อนุญาตเสียงเตือน</span>
+</div>
+
+<div class="card">
+  <input type="text" id="scan" placeholder="สแกนหรือพิมพ์เลขออเดอร์ / เลขพัสดุ แล้วกด Enter" autocomplete="off" inputmode="text">
+</div>
+
+<div class="card"><button id="camBtn">📷 เปิดกล้องสแกน</button><video id="cam" playsinline muted></video><div id="reader"></div><button class="g" id="torch" style="display:none;width:100%;margin-top:8px">🔦 ไฟฉาย</button><div class="mut" id="camMsg"></div></div>
+
+<div id="res"><div class="big">🔍</div><div class="t">รอสแกนพัสดุ</div></div>
+
+<div class="stats card">
+  <div><b id="nScan">0</b><span class="mut">สแกนแล้ว</span></div>
+  <div><b id="nBad" class="r">0</b><span class="mut">เจอ Cancel</span></div>
+  <div><b id="nList">0</b><span class="mut">รายการ Cancel</span></div>
+</div>
+
+<details class="card" id="imp">
+  <summary>นำเข้ารายการออเดอร์ที่ Cancel</summary>
+  <p class="mut">ใน Odoo: Sales → Quotations → filter Status = Cancelled (และวันที่ของวันนี้) → Export เฉพาะคอลัมน์ Number (และเลขพัสดุถ้ามี) เป็น CSV แล้วเลือกไฟล์ด้านล่าง หรือวางเลขลงช่อง หนึ่งเลขต่อหนึ่งบรรทัด ระบบจะจับคู่ทุกคอลัมน์ในไฟล์ และนำเข้าซ้ำได้ตลอดวัน (รวมเพิ่มให้)</p>
+  <input type="file" id="file" accept=".csv,.txt,.tsv">
+  <textarea id="paste" placeholder="หรือวางเลขออเดอร์ที่นี่"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button id="add">เพิ่มเข้ารายการ</button>
+    <button class="g" id="clr">ล้างรายการ</button>
+    <span class="mut" id="upd"></span>
+  </div>
+</details>
+
+<div class="card"><b>ประวัติการสแกน</b><div id="log"></div></div>
+<p class="mut">หมายเหตุ: แอปเทียบกับรายการที่นำเข้าเท่านั้น ถ้ามีออเดอร์ถูก Cancel หลังนำเข้า ให้ Export และนำเข้าใหม่ ยิ่งถี่ยิ่งปลอดภัย</p>
+
+<script>
+(function(){
+var KEY='cancelList.v1',TS='cancelList.ts';
+var set=new Set(),scanned=0,bad=0,audio=null,siren=null,alerting=false;
+var $=function(i){return document.getElementById(i)};
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function norm(s){return String(s).trim().replace(/^["']+|["']+$/g,'').toUpperCase()}
+function load(){var r=lsGet(KEY);if(r){try{JSON.parse(r).forEach(function(x){set.add(x)})}catch(e){}}
+  var t=lsGet(TS);if(t)$('upd').textContent='อัปเดตล่าสุด '+t;refresh()}
+function save(){lsSet(KEY,JSON.stringify(Array.from(set)));var t=new Date().toLocaleString('th-TH');lsSet(TS,t);$('upd').textContent='อัปเดตล่าสุด '+t}
+function refresh(){$('nList').textContent=set.size;$('nScan').textContent=scanned;$('nBad').textContent=bad}
+function cells(text){
+  var out=[],cur='',q=false;
+  for(var i=0;i<text.length;i++){var c=text[i];
+    if(q){if(c=='"'){if(text[i+1]=='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c=='"')q=true;
+    else if(c==','||c=='\t'||c=='\n'||c=='\r'||c==';'){out.push(cur);cur=''}
+    else cur+=c}
+  out.push(cur);return out}
+function addText(text){var n=0;cells(text).forEach(function(c){var k=norm(c);if(k.length>=5&&!set.has(k)){set.add(k);n++}});save();refresh();return n}
+$('file').onchange=function(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var n=addText(String(r.result));alert2('นำเข้าแล้ว '+n+' เลขใหม่')};r.readAsText(f,'utf-8')};
+$('add').onclick=function(){var n=addText($('paste').value);$('paste').value='';alert2('เพิ่มแล้ว '+n+' เลขใหม่')};
+$('clr').onclick=function(){if(!$('clr').dataset.c){$('clr').dataset.c=1;$('clr').textContent='กดอีกครั้งเพื่อยืนยันล้าง';setTimeout(function(){delete $('clr').dataset.c;$('clr').textContent='ล้างรายการ'},3000);return}
+  set.clear();save();refresh();delete $('clr').dataset.c;$('clr').textContent='ล้างรายการ'};
+function alert2(m){$('upd').textContent=m}
+
+function initAudio(){try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}}
+function tone(f,d){if(!audio)return;var o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=f;g.gain.value=.25;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
+function speak(){try{var u=new SpeechSynthesisUtterance('ออเดอร์ยกเลิก หยิบพัสดุออก');u.lang='th-TH';u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function startSiren(){stopSiren();var hi=false;tone(880,.25);siren=setInterval(function(){hi=!hi;tone(hi?660:880,.25)},300);speak();setTimeout(function(){if(alerting)speak()},4000)}
+function stopSiren(){if(siren){clearInterval(siren);siren=null}try{speechSynthesis.cancel()}catch(e){}}
+function vib(){try{navigator.vibrate&&navigator.vibrate([300,100,300,100,300])}catch(e){}}
+
+function show(kind,code){
+  var r=$('res');r.className=kind;
+  if(kind==='bad'){alerting=true;r.innerHTML='<div class="big">⛔</div><div class="t">ยกเลิกแล้ว! หยิบออก</div><div class="s">'+esc(code)+'</div><button id="done">หยิบออกแล้ว</button>';
+    $('done').onclick=dismiss;startSiren();vib()}
+  else{r.innerHTML='<div class="big">✅</div><div class="t">ผ่าน ส่งขนส่งได้</div><div class="s">'+esc(code)+'</div>'}}
+function esc(s){return s.replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+function dismiss(){alerting=false;stopSiren();var r=$('res');r.className='';r.innerHTML='<div class="big">🔍</div><div class="t">รอสแกนพัสดุ</div>';$('scan').focus()}
+function logit(code,isBad){var d=document.createElement('div');d.innerHTML=new Date().toLocaleTimeString('th-TH')+' · '+esc(code)+' · <span class="'+(isBad?'r':'o')+'">'+(isBad?'CANCEL':'ผ่าน')+'</span>';var l=$('log');l.insertBefore(d,l.firstChild);while(l.children.length>100)l.removeChild(l.lastChild)}
+
+function handle(raw){var k=norm(raw);
+  if(!k){if(alerting)dismiss();return}
+  if(alerting)return;
+  scanned++;var isBad=set.has(k);
+  if(!isBad){ /* ลองตัดอักขระพิเศษที่สแกนเนอร์อาจต่อท้าย */ var k2=k.replace(/[^A-Z0-9\-_]/g,'');if(k2&&set.has(k2)){isBad=true;k=k2}}
+  if(isBad)bad++;
+  show(isBad?'bad':'ok',raw.trim());if(!isBad)tone(1200,.08);logit(raw.trim(),isBad);refresh()}
+$('scan').addEventListener('keydown',function(e){if(e.key!=='Enter')return;initAudio();var raw=this.value;this.value='';handle(raw)});
+
+var busy=false;function mkDet(){try{return new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','itf','qr_code','codabar','upc_a']})}catch(e){return new BarcodeDetector()}}
+var stream=null,loopT=null,lib=null,last='',lastT=0,camOnFlag=false;
+function camMsg(m){$('camMsg').textContent=m}
+function onCode(c){var n=Date.now();if(c===last&&n-lastT<3000){lastT=n;return}last=c;lastT=n;handle(c)}
+function camStart(){initAudio();camMsg('');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('เบราว์เซอร์นี้เปิดกล้องไม่ได้ ลองใช้ Chrome');return}
+  camOnFlag=true;$('camBtn').textContent='⏹ ปิดกล้อง';
+  if('BarcodeDetector' in window){
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},audio:false}).then(function(s){
+      stream=s;var tk=s.getVideoTracks()[0];try{tk.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){})}catch(e){}try{var cp=tk.getCapabilities&&tk.getCapabilities();if(cp&&cp.torch){var tb=$('torch'),on=false;tb.style.display='block';tb.onclick=function(){on=!on;tk.applyConstraints({advanced:[{torch:on}]}).catch(function(){})}}}catch(e){}var v=$('cam');v.srcObject=s;v.style.display='block';v.play();var det=mkDet();
+      loopT=setInterval(function(){if(busy||v.readyState<2)return;busy=true;det.detect(v).then(function(a){if(a.length)onCode(a[0].rawValue)}).catch(function(){}).then(function(){busy=false})},40)
+    }).catch(function(){camMsg('เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง');camStop()})
+  }else{
+    camMsg('กำลังโหลดตัวสแกน...');
+    var go=function(){var F=window.Html5QrcodeSupportedFormats;lib=new Html5Qrcode('reader',F?{verbose:false,formatsToSupport:[F.CODE_128,F.CODE_39,F.EAN_13,F.EAN_8,F.ITF,F.QR_CODE,F.UPC_A,F.CODABAR],experimentalFeatures:{useBarCodeDetectorIfSupported:true}}:{verbose:false});lib.start({facingMode:'environment'},{fps:30},function(t){onCode(t)},function(){}).then(function(){camMsg('')}).catch(function(){camMsg('เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง');camStop()})};
+    if(window.Html5Qrcode)go();else{var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js';s.onload=go;s.onerror=function(){camMsg('โหลดตัวสแกนไม่ได้ ใช้ Chrome บน Android หรือพิมพ์เลขแทน');camStop()};document.head.appendChild(s)}
+  }}
+function camStop(){camOnFlag=false;$('camBtn').textContent='📷 เปิดกล้องสแกน';if(loopT){clearInterval(loopT);loopT=null}
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}$('cam').style.display='none';$('torch').style.display='none';
+  if(lib){try{lib.stop().then(function(){lib.clear()}).catch(function(){})}catch(e){}lib=null}}
+$('camBtn').onclick=function(){camOnFlag?camStop():camStart()};
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&alerting)dismiss()});
+$('start').onclick=function(){initAudio();tone(660,.15);$('startCard').style.display='none';$('scan').focus()};
+document.addEventListener('click',function(e){if(!/INPUT|TEXTAREA|SUMMARY|BUTTON/.test(e.target.tagName)&&!$('imp').open)$('scan').focus()});
+load();
+})();
+</script>
+</body>
+</html>
