@@ -58,6 +58,8 @@ details summary{cursor:pointer;font-weight:600}
   <div><b id="nList">0</b><span class="mut">รายการ Cancel</span></div>
 </div>
 
+<div class="mut" id="syncTop" style="margin:-4px 0 12px"></div>
+<details class="card" id="cfg"><summary>เชื่อมต่อ Odoo อัตโนมัติ</summary><p class="mut">วางลิงก์ Web App และ token จาก Google Apps Script</p><input type="text" id="cfgUrl" placeholder="ลิงก์ Web App (https://script.google.com/macros/s/.../exec)"><input type="text" id="cfgTok" placeholder="token" style="margin-top:8px"><div class="row" style="margin-top:8px"><button id="cfgSave">บันทึกและซิงค์</button></div></details>
 <details class="card" id="imp">
   <summary>นำเข้ารายการออเดอร์ที่ Cancel</summary>
   <p class="mut">ใน Odoo: Sales → Quotations → filter Status = Cancelled (และวันที่ของวันนี้) → Export เฉพาะคอลัมน์ Number (และเลขพัสดุถ้ามี) เป็น CSV แล้วเลือกไฟล์ด้านล่าง หรือวางเลขลงช่อง หนึ่งเลขต่อหนึ่งบรรทัด ระบบจะจับคู่ทุกคอลัมน์ในไฟล์ และนำเข้าซ้ำได้ตลอดวัน (รวมเพิ่มให้)</p>
@@ -123,7 +125,7 @@ function handle(raw){var k=norm(raw);
   scanned++;var isBad=set.has(k);
   if(!isBad){ /* ลองตัดอักขระพิเศษที่สแกนเนอร์อาจต่อท้าย */ var k2=k.replace(/[^A-Z0-9\-_]/g,'');if(k2&&set.has(k2)){isBad=true;k=k2}}
   if(isBad)bad++;
-  show(isBad?'bad':(set.size?'ok':'warn'),raw.trim());if(!isBad&&set.size)tone(1200,.08);else if(!isBad)tone(300,.4);logit(raw.trim(),isBad);refresh()}
+  show(isBad?'bad':(set.size?'ok':'warn'),raw.trim());if(!isBad&&set.size)tone(1200,.08);else if(!isBad)tone(300,.4);logit(raw.trim(),isBad);refresh();if(!isBad)live(k,raw.trim(),!set.size)}
 $('scan').addEventListener('keydown',function(e){if(e.key!=='Enter')return;initAudio();var raw=this.value;this.value='';handle(raw)});
 
 var busy=false;function mkDet(){try{return new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','itf','qr_code','codabar','upc_a']})}catch(e){return new BarcodeDetector()}}
@@ -147,6 +149,21 @@ function camStop(){camOnFlag=false;$('camBtn').textContent='📷 เปิดก
   if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}$('cam').style.display='none';$('torch').style.display='none';
   if(lib){try{lib.stop().then(function(){lib.clear()}).catch(function(){})}catch(e){}lib=null}}
 $('camBtn').onclick=function(){camOnFlag?camStop():camStart()};
+
+var cfg={url:'',tok:''};try{var c0=localStorage.getItem('cfg.v1');if(c0)cfg=JSON.parse(c0)}catch(e){}
+$('cfgUrl').value=cfg.url||'';$('cfgTok').value=cfg.tok||'';
+function api(q,ms){var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||8000);return fetch(cfg.url+'?token='+encodeURIComponent(cfg.tok)+q,{signal:c.signal}).then(function(r){return r.json()}).finally(function(){clearTimeout(t)})}
+function sync(){if(!cfg.url){$('syncTop').textContent='⚪ ยังไม่ได้เชื่อม Odoo (ใช้รายการที่นำเข้าเอง)';return}
+  api('&days=7',25000).then(function(r){if(!r.ok)throw 0;var n=0;r.names.forEach(function(x){x=norm(x);if(!set.has(x)){set.add(x);n++}});if(n)save();refresh();
+    $('syncTop').textContent='🟢 เชื่อม Odoo แล้ว · ซิงค์ล่าสุด '+new Date().toLocaleTimeString('th-TH')+' ('+r.names.length+' ออเดอร์ Cancel ใน 7 วัน)'
+  }).catch(function(){$('syncTop').textContent='🔴 เชื่อม Odoo ไม่ได้ ใช้รายการในเครื่องแทน'})}
+function live(k,raw,wasWarn){if(!cfg.url)return;
+  api('&ref='+encodeURIComponent(k),6000).then(function(r){if(!r.ok)return;
+    if(r.state==='cancel'){set.add(k);if(!alerting){bad++;show('bad',raw);logit(raw,true)}refresh()}
+    else if(wasWarn&&!alerting&&$('res').className==='warn'){show('ok',raw)}
+  }).catch(function(){})}
+$('cfgSave').onclick=function(){cfg={url:$('cfgUrl').value.trim(),tok:$('cfgTok').value.trim()};lsSet('cfg.v1',JSON.stringify(cfg));sync()};
+sync();setInterval(sync,30000);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&alerting)dismiss()});
 $('start').onclick=function(){initAudio();tone(660,.15);$('startCard').style.display='none';$('scan').focus()};
 document.addEventListener('click',function(e){if(!/INPUT|TEXTAREA|SUMMARY|BUTTON/.test(e.target.tagName)&&!$('imp').open)$('scan').focus()});
