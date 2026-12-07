@@ -59,7 +59,7 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 
 <div class="mut" id="syncTop" style="margin:-4px 0 12px"></div>
-<details class="card" id="cfg"><summary>เชื่อมต่อ Odoo อัตโนมัติ</summary><p class="mut">วางลิงก์ Web App และ token จาก Google Apps Script</p><input type="text" id="cfgUrl" placeholder="ลิงก์ Web App (https://script.google.com/macros/s/.../exec)"><input type="text" id="cfgTok" placeholder="token" style="margin-top:8px"><div class="row" style="margin-top:8px"><button id="cfgSave">บันทึกและซิงค์</button></div></details>
+<details class="card" id="cfg" style="display:none"><summary>เชื่อมต่อ Odoo อัตโนมัติ</summary><p class="mut">วางลิงก์ Web App และ token จาก Google Apps Script</p><input type="text" id="cfgUrl" placeholder="ลิงก์ Web App (https://script.google.com/macros/s/.../exec)"><input type="text" id="cfgTok" placeholder="token" style="margin-top:8px"><div class="row" style="margin-top:8px"><button id="cfgSave">บันทึกและซิงค์</button></div></details>
 <details class="card" id="imp">
   <summary>นำเข้ารายการออเดอร์ที่ Cancel</summary>
   <p class="mut">ใน Odoo: Sales → Quotations → filter Status = Cancelled (และวันที่ของวันนี้) → Export เฉพาะคอลัมน์ Number (และเลขพัสดุถ้ามี) เป็น CSV แล้วเลือกไฟล์ด้านล่าง หรือวางเลขลงช่อง หนึ่งเลขต่อหนึ่งบรรทัด ระบบจะจับคู่ทุกคอลัมน์ในไฟล์ และนำเข้าซ้ำได้ตลอดวัน (รวมเพิ่มให้)</p>
@@ -150,7 +150,7 @@ function camStop(){camOnFlag=false;$('camBtn').textContent='📷 เปิดก
   if(lib){try{lib.stop().then(function(){lib.clear()}).catch(function(){})}catch(e){}lib=null}}
 $('camBtn').onclick=function(){camOnFlag?camStop():camStart()};
 
-var cfg={url:'',tok:''};try{var c0=localStorage.getItem('cfg.v1');if(c0)cfg=JSON.parse(c0)}catch(e){}
+var cfg={url:'https://script.google.com/macros/s/AKfycbyZe0Fu_L0ASek5syWUPbmzRXBphELCzPeJQpEM-FrYvO2mmQJelSXj-3nzyHGWsvk/exec',tok:'12345'};
 $('cfgUrl').value=cfg.url||'';$('cfgTok').value=cfg.tok||'';
 function api(q,ms){var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||8000);return fetch(cfg.url+'?token='+encodeURIComponent(cfg.tok)+q,{signal:c.signal}).then(function(r){return r.json()}).finally(function(){clearTimeout(t)})}
 function sync(){if(!cfg.url){$('syncTop').textContent='⚪ ยังไม่ได้เชื่อม Odoo (ใช้รายการที่นำเข้าเอง)';return}
