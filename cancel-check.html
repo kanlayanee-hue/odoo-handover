@@ -104,14 +104,14 @@ function alert2(m){$('upd').textContent=m}
 
 function initAudio(){try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}}
 function tone(f,d){if(!audio)return;var o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=f;g.gain.value=.25;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
-function speak(){try{var u=new SpeechSynthesisUtterance('ออเดอร์ยกเลิก หยิบพัสดุออก');u.lang='th-TH';u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
-function startSiren(){stopSiren();var hi=false;tone(880,.25);siren=setInterval(function(){hi=!hi;tone(hi?660:880,.25)},300);speak();setTimeout(function(){if(alerting)speak()},4000)}
+function speak(){try{var u=new SpeechSynthesisUtterance('พัสดุนี้ถูกยกเลิกใน Odoo');u.lang='th-TH';u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function startSiren(){stopSiren();tone(880,.15);setTimeout(function(){tone(660,.25)},200);speak()}
 function stopSiren(){if(siren){clearInterval(siren);siren=null}try{speechSynthesis.cancel()}catch(e){}}
 function vib(){try{navigator.vibrate&&navigator.vibrate([300,100,300,100,300])}catch(e){}}
 
 function show(kind,code){
   var r=$('res');r.className=kind;
-  if(kind==='bad'){alerting=true;r.innerHTML='<div class="big">⛔</div><div class="t">ยกเลิกแล้ว! หยิบออก</div><div class="s">'+esc(code)+'</div><button id="done">หยิบออกแล้ว</button>';
+  if(kind==='bad'){alerting=true;r.innerHTML='<div class="big">⛔</div><div class="t">ยกเลิกใน Odoo แล้ว หยิบพัสดุออก</div><div class="s">'+esc(code)+'</div><button id="done">หยิบออกแล้ว</button>';
     $('done').onclick=dismiss;startSiren();vib()}
   else if(kind==='warn'){r.innerHTML='<div class="big">⚠️</div><div class="t">ยังไม่ได้นำเข้ารายการ Cancel</div><div class="s">'+esc(code)+'</div>'}
   else{r.innerHTML='<div class="big">✅</div><div class="t">ผ่าน ส่งขนส่งได้</div><div class="s">'+esc(code)+'</div>'}}
