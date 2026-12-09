@@ -44,9 +44,7 @@ details summary{cursor:pointer;font-weight:600}
   <span class="mut">กดครั้งเดียวเพื่อให้เบราว์เซอร์อนุญาตเสียงเตือน</span>
 </div>
 
-<div class="card">
-  <input type="text" id="scan" placeholder="สแกนหรือพิมพ์เลขออเดอร์ / เลขพัสดุ แล้วกด Enter" autocomplete="off" inputmode="text">
-</div>
+<input type="text" id="scan" autocomplete="off" inputmode="none" aria-label="scan" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
 
 <div class="card"><button id="camBtn">📷 เปิดกล้องสแกน</button><video id="cam" playsinline muted></video><div id="reader"></div><button class="g" id="torch" style="display:none;width:100%;margin-top:8px">🔦 ไฟฉาย</button><div class="mut" id="camMsg"></div></div>
 
@@ -60,7 +58,7 @@ details summary{cursor:pointer;font-weight:600}
 
 <div class="mut" id="syncTop" style="margin:-4px 0 12px"></div>
 <details class="card" id="cfg" style="display:none"><summary>เชื่อมต่อ Odoo อัตโนมัติ</summary><p class="mut">วางลิงก์ Web App และ token จาก Google Apps Script</p><input type="text" id="cfgUrl" placeholder="ลิงก์ Web App (https://script.google.com/macros/s/.../exec)"><input type="text" id="cfgTok" placeholder="token" style="margin-top:8px"><div class="row" style="margin-top:8px"><button id="cfgSave">บันทึกและซิงค์</button></div></details>
-<details class="card" id="imp">
+<details class="card" id="imp" style="display:none">
   <summary>นำเข้ารายการออเดอร์ที่ Cancel</summary>
   <p class="mut">ใน Odoo: Sales → Quotations → filter Status = Cancelled (และวันที่ของวันนี้) → Export เฉพาะคอลัมน์ Number (และเลขพัสดุถ้ามี) เป็น CSV แล้วเลือกไฟล์ด้านล่าง หรือวางเลขลงช่อง หนึ่งเลขต่อหนึ่งบรรทัด ระบบจะจับคู่ทุกคอลัมน์ในไฟล์ และนำเข้าซ้ำได้ตลอดวัน (รวมเพิ่มให้)</p>
   <input type="file" id="file" accept=".csv,.txt,.tsv">
