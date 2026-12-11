@@ -39,6 +39,8 @@ details summary{cursor:pointer;font-weight:600}
 <body>
 <h1>📦 เช็กออเดอร์ Cancel ก่อนส่งขนส่ง</h1>
 
+<div id="gate" style="display:none;position:fixed;inset:0;z-index:50;background:var(--bg);padding:24px"><h1>ใครเป็นคนสแกน?</h1><p class="mut">ใส่ชื่อก่อนเริ่มสแกน ชื่อจะบันทึกในรายงาน</p><input type="text" id="whoIn" placeholder="ชื่อผู้สแกน" autocomplete="off"><button id="whoGo" style="width:100%;margin-top:12px;font-size:20px;padding:14px">เริ่มสแกน</button></div>
+<div class="mut" id="whoTop" style="margin:0 0 8px;cursor:pointer"></div>
 <div class="card" id="startCard">
   <button id="start">▶ เริ่มใช้งาน (เปิดเสียง)</button>
   <span class="mut">กดครั้งเดียวเพื่อให้เบราว์เซอร์อนุญาตเสียงเตือน</span>
@@ -57,6 +59,7 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 
 <div class="mut" id="syncTop" style="margin:-4px 0 12px"></div>
+<div class="card"><button id="chk" style="width:100%;font-size:18px;padding:14px">📋 เช็กพัสดุตกค้าง</button><div id="chkRes" class="mut" style="margin-top:10px"></div><button id="rep" class="g" style="width:100%;margin-top:10px;font-size:16px">💾 บันทึกรายงานลง Google Sheet</button><div id="repRes" class="mut" style="margin-top:8px"></div></div>
 <details class="card" id="cfg" style="display:none"><summary>เชื่อมต่อ Odoo อัตโนมัติ</summary><p class="mut">วางลิงก์ Web App และ token จาก Google Apps Script</p><input type="text" id="cfgUrl" placeholder="ลิงก์ Web App (https://script.google.com/macros/s/.../exec)"><input type="text" id="cfgTok" placeholder="token" style="margin-top:8px"><div class="row" style="margin-top:8px"><button id="cfgSave">บันทึกและซิงค์</button></div></details>
 <details class="card" id="imp" style="display:none">
   <summary>นำเข้ารายการออเดอร์ที่ Cancel</summary>
@@ -156,15 +159,37 @@ function sync(){if(!cfg.url){$('syncTop').textContent='⚪ ยังไม่ไ
     $('syncTop').textContent='🟢 เชื่อม Odoo แล้ว · ซิงค์ล่าสุด '+new Date().toLocaleTimeString('th-TH')+' ('+r.names.length+' ออเดอร์ Cancel ใน 7 วัน)'
   }).catch(function(){$('syncTop').textContent='🔴 เชื่อม Odoo ไม่ได้ ใช้รายการในเครื่องแทน'})}
 function live(k,raw,wasWarn){if(!cfg.url)return;
-  api('&ref='+encodeURIComponent(k),6000).then(function(r){if(!r.ok)return;
+  api('&ref='+encodeURIComponent(k)+'&rec=1&who='+encodeURIComponent(who),6000).then(function(r){if(!r.ok)return;
     if(r.state==='cancel'){set.add(k);if(!alerting){bad++;show('bad',raw);logit(raw,true)}refresh()}
-    else if(wasWarn&&!alerting&&$('res').className==='warn'){show('ok',raw)}
+    else{if(wasWarn&&!alerting&&$('res').className==='warn')show('ok',raw);if(r.courier&&!alerting&&$('res').textContent.indexOf(raw)>-1)$('res').insertAdjacentHTML('beforeend','<div class="s">🚚 '+esc(r.courier)+'</div>')}
   }).catch(function(){})}
 $('cfgSave').onclick=function(){cfg={url:$('cfgUrl').value.trim(),tok:$('cfgTok').value.trim()};lsSet('cfg.v1',JSON.stringify(cfg));sync()};
 sync();setInterval(sync,30000);
+$('rep').onclick=function(){var b=$('repRes');b.textContent='กำลังบันทึกรายงาน...';
+  api('&action=report',40000).then(function(r){if(!r.ok)throw 0;
+    b.innerHTML='บันทึกแล้ว ✅ ตกค้าง '+r.missing+' จาก '+r.total+' · <a href="'+r.url+'" target="_blank" rel="noopener">เปิดชีทรายงาน</a>'
+  }).catch(function(){b.textContent='บันทึกไม่ได้ ลองใหม่อีกครั้ง'})};
+$('chk').onclick=function(){var b=$('chkRes');b.textContent='กำลังตรวจกับ Odoo...';
+  api('&action=missing',30000).then(function(r){if(!r.ok)throw 0;var m=r.missing||[];
+    b.innerHTML='<div style="font-size:18px;color:var(--tx)">พร้อมส่ง <b>'+r.total+'</b> · สแกนแล้ว <b>'+r.scanned+'</b> · ตกค้าง <b class="'+(m.length?'r':'o')+'">'+m.length+'</b></div>'+(m.length?'<div style="max-height:260px;overflow:auto;margin-top:8px;color:var(--tx);font-size:14px;word-break:break-all">'+m.slice(0,300).map(esc).join('<br>')+(m.length>300?'<br>... และอีก '+(m.length-300)+' รายการ':'')+'</div>':'<div class="o" style="margin-top:8px">ครบทุกออเดอร์ ✅</div>')+'<div class="mut" style="margin-top:6px">ตรวจเมื่อ '+new Date().toLocaleTimeString('th-TH')+'</div>'
+  }).catch(function(){b.textContent='ตรวจไม่ได้ ลองใหม่อีกครั้ง (ต้องอัปเดตสคริปต์ Google ก่อน)'})};
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&alerting)dismiss()});
 $('start').onclick=function(){initAudio();tone(660,.15);$('startCard').style.display='none';$('scan').focus()};
 document.addEventListener('click',function(e){if(!/INPUT|TEXTAREA|SUMMARY|BUTTON/.test(e.target.tagName)&&!$('imp').open)$('scan').focus()});
+var who='';try{who=localStorage.getItem('who.v1')||''}catch(e){}
+function setWho(){$('whoTop').innerHTML='👤 ผู้สแกน: <b>'+esc(who)+'</b> <u>เปลี่ยน</u>'}
+function gate(){$('gate').style.display='block';$('whoIn').value=who;$('whoIn').focus()}
+function whoGo(){var v=$('whoIn').value.trim();if(!v)return;who=v;lsSet('who.v1',v);$('gate').style.display='none';setWho();initAudio();$('startCard').style.display='none';$('scan').focus()}
+$('whoGo').onclick=whoGo;$('whoIn').addEventListener('keydown',function(e){if(e.key==='Enter')whoGo()});$('whoTop').onclick=gate;
+if(who)setWho();else gate();
+$('chk').onclick=function(){var b=$('chkRes');b.textContent='กำลังตรวจกับ Odoo...';
+  api('&action=missing',30000).then(function(r){if(!r.ok)throw 0;var m=r.missing||[],h='';
+    h+='<div style="font-size:18px;color:var(--tx)">พร้อมส่ง <b>'+r.total+'</b> · สแกนแล้ว <b>'+r.scanned+'</b> · ตกค้าง <b class="'+(m.length?'r':'o')+'">'+m.length+'</b></div>';
+    h+='<table style="width:100%;margin-top:8px;font-size:14px;color:var(--tx)"><tr><th align=left>ขนส่ง</th><th>พร้อมส่ง</th><th>สแกนแล้ว</th><th>ตกค้าง</th></tr>'+(r.couriers||[]).map(function(c){return '<tr><td>'+esc(c.courier)+'</td><td align=center>'+c.total+'</td><td align=center>'+c.scanned+'</td><td align=center class="'+(c.missing?'r':'o')+'">'+c.missing+'</td></tr>'}).join('')+'</table>';
+    var w=Object.keys(r.who||{});if(w.length)h+='<div style="margin-top:8px;color:var(--tx);font-size:14px">ผู้สแกนวันนี้: '+w.map(function(k){return esc(k)+' '+r.who[k]}).join(' · ')+'</div>';
+    h+=m.length?'<div style="max-height:220px;overflow:auto;margin-top:8px;color:var(--tx);font-size:14px;word-break:break-all">'+m.slice(0,300).map(function(x){return esc(x)}).join('<br>')+(m.length>300?'<br>... และอีก '+(m.length-300)+' รายการ':'')+'</div>':'<div class="o" style="margin-top:8px">ครบทุกออเดอร์ ✅</div>';
+    h+='<div class="mut" style="margin-top:6px">ตรวจเมื่อ '+new Date().toLocaleTimeString('th-TH')+'</div>';b.innerHTML=h;
+  }).catch(function(){b.textContent='ตรวจไม่ได้ ลองใหม่อีกครั้ง (ต้องอัปเดตสคริปต์ Google ก่อน)'})};
 load();
 })();
 </script>
