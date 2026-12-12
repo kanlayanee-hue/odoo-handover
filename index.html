@@ -308,7 +308,7 @@ async function find(text,frame){
     flash(dup); if(sndOn()) (dup?beepDup():beepScan());
     if(navigator.vibrate) navigator.vibrate(dup?[40,60,40]:60);
     if(dup){ msg($('findOut'),'wn','สแกนแล้ว '+text+' (ไม่บันทึกรูปซ้ำ)') }
-    else { markSeen(text); enqueue({code:text,photo:encode(frame),ts:Date.now()}); ccLive(text); msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')') }
+    else { markSeen(text); enqueue({code:text,photo:encode(frame),ts:Date.now()}); msg($('findOut'),'ok','รับแล้ว '+text+' (ใบที่ '+n+')') }
     try{
       const r=await api({action:'lookup',code:text}); r.sheetDone=true;
       if(r.route==='odoo'){ beepOK(); offer(r) }
@@ -317,7 +317,7 @@ async function find(text,frame){
     return;
   }
   // พิมพ์เลข / เครื่องยิงบาร์โค้ด (ไม่มีภาพจากกล้อง): ตรวจก่อน แล้วเปิดการ์ดให้เลือกรูป
-  if(busy) return; busy=true; ccLive(text); if(sndOn()) beepScan();
+  if(busy) return; busy=true; if(sndOn()) beepScan();
   $('findOut').innerHTML='<p class="mu">กำลังค้นหา…</p>';
   try{
     const r=await api({action:'lookup',code:text}); r.sheetDone=false;
